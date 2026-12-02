@@ -208,6 +208,10 @@ export interface AlertExploitability {
      */
     exploitabilityId: number;
     /**
+     * Canonical branch ref on which the alert was assessed.
+     */
+    gitRef: string;
+    /**
      * Assessed exploitability level. Well-known values include \<c\>unknown\</c\>, \<c\>notExploitable\</c\>, \<c\>low\</c\>, \<c\>medium\</c\>, and \<c\>high\</c\>. Callers must allow unknown values.
      */
     level: string;
@@ -215,6 +219,10 @@ export interface AlertExploitability {
      * Assessor-owned properties preserved without interpretation.
      */
     properties: any;
+    /**
+     * Provider that produced the assessment. Omitted for assessments created without a provider.
+     */
+    provider: AlertExploitabilityProvider;
     /**
      * SARIF submission provenance for SARIF-created assessments.
      */
@@ -230,6 +238,10 @@ export interface AlertExploitabilityCreateRequest {
      */
     evidence: AlertExploitabilityEvidenceRequest[];
     /**
+     * Canonical branch ref on which the alert was assessed.
+     */
+    gitRef: string;
+    /**
      * Assessed exploitability level.
      */
     level: AlertExploitabilityLevel;
@@ -237,6 +249,10 @@ export interface AlertExploitabilityCreateRequest {
      * Assessor-owned properties preserved without interpretation.
      */
     properties: any;
+    /**
+     * Provider that produced the assessment. Requests without a provider are accepted as unattributed until provider identity is required.
+     */
+    provider: AlertExploitabilityProvider;
 }
 
 /**
@@ -280,6 +296,20 @@ export enum AlertExploitabilityLevel {
     Low = 2,
     Medium = 3,
     High = 4
+}
+
+/**
+ * Identifies the provider that produced an exploitability assessment.
+ */
+export interface AlertExploitabilityProvider {
+    /**
+     * Stable provider name. Required, 1 to 64 characters, and not whitespace only.
+     */
+    name: string;
+    /**
+     * Optional provider-defined version used to produce the assessment. When specified, 1 to 64 characters and not whitespace only.
+     */
+    version: string;
 }
 
 /**
@@ -496,47 +526,34 @@ export interface AlertStateUpdateForAlert {
 }
 
 /**
- * Provider-neutral triage decision committed by GHAzDO.
+ * Provider-recommended disposition for an alert.
  */
-export interface AlertTriageDecision {
+export enum AlertTriageDisposition {
     /**
-     * UTC timestamp when GHAzDO computed the decision result.
+     * Triage is inconclusive, or a persisted disposition is not recognized.
      */
-    computedAt: Date;
+    Inconclusive = 0,
+    Fix = 1,
+    NoFix = 2,
     /**
-     * Decision disposition. Well-known values include \<c\>fix\</c\>, \<c\>no_fix\</c\>, and \<c\>inconclusive\</c\>. Callers must allow unknown values.
+     * Deprecated compatibility value for providers requiring more evidence. Normalized to Inconclusive.
      */
-    disposition: string;
-    /**
-     * Version of the GHAzDO policy used to compute the decision.
-     */
-    policyVersion: string;
-    /**
-     * Triage-normalized severity for the alert.
-     */
-    severity: Severity;
-    /**
-     * Decision urgency. Well-known values include \<c\>immediate\</c\>, \<c\>accelerated\</c\>, \<c\>routine\</c\>, \<c\>deferred\</c\>, \<c\>unknown\</c\>, and \<c\>not_applicable\</c\>. Callers must allow unknown values.
-     */
-    urgency: string;
+    NeedsEvidence = 4
 }
 
 /**
- * Triage state and committed GHAzDO decision for an alert and branch.
+ * Urgency assigned to a triage assessment or decision.
  */
-export interface AlertTriageDetails {
+export enum AlertTriageUrgency {
     /**
-     * Committed GHAzDO decision. Has a value only when State is TriageSucceeded.
+     * The upstream urgency is unknown or not recognized.
      */
-    decision: AlertTriageDecision;
-    /**
-     * Stable failure code when State is TriageFailed.
-     */
-    failureCode: string;
-    /**
-     * Current triage workflow state.
-     */
-    state: TriageState;
+    Unknown = 0,
+    Immediate = 1,
+    Accelerated = 2,
+    Routine = 3,
+    Deferred = 4,
+    NotApplicable = 5
 }
 
 export enum AlertType {
@@ -731,6 +748,260 @@ export interface AnalysisResult {
     lastSeenInstanceId: number;
     result: Result;
     state: State;
+}
+
+/**
+ * Full persisted triage assessment from one provider for one alert and Git ref.
+ */
+export interface AssessmentDetail {
+    /**
+     * Service-generated identifier for this assessment. It is unique within the alert and Git ref.
+     */
+    alertAssessmentId: number;
+    /**
+     * Provider assessment of whether the alert participates in an attack path.
+     */
+    attackPath: string;
+    /**
+     * Provider classification of the alert.
+     */
+    classification: string;
+    /**
+     * Commit the assessment was evaluated against. Absent when the provider did not supply one.
+     */
+    commitId: string;
+    /**
+     * Identity of the user that published the submission. The persisted creator id is Id. Absent for submissions persisted before creator auditing.
+     */
+    createdBy: WebApi.IdentityRef;
+    /**
+     * UTC timestamp at which the submission was persisted. Absent for submissions persisted before creator auditing.
+     */
+    createdDate: Date;
+    /**
+     * Per-dimension values and their supporting metadata, such as exploitability or attacker position. Not persisted yet; empty until the data layer stores it.
+     */
+    dimensions: AssessmentDimension[];
+    /**
+     * Provider-recommended disposition: \<c\>Fix\</c\>, \<c\>NoFix\</c\>, or \<c\>Inconclusive\</c\>.
+     */
+    disposition: AlertTriageDisposition;
+    /**
+     * UTC timestamp at which the provider evaluated the alert.
+     */
+    evaluatedAt: Date;
+    /**
+     * Evidence references and reason codes supporting the provider's decisions.
+     */
+    evidence: AssessmentEvidence[];
+    /**
+     * Provider assessment of whether the alert is exploitable. Null when unknown. Not persisted yet; absent until the data layer stores it.
+     */
+    exploitable: boolean;
+    /**
+     * Provider-defined reference to the assessment in an external system. Absent when the provider did not supply one.
+     */
+    externalReferenceId: string;
+    /**
+     * Origin of the assessment.
+     */
+    kind: AssessmentKind;
+    /**
+     * Provider-defined JSON descriptions of evidence that was unavailable.
+     */
+    missingEvidence: any[];
+    /**
+     * Provider-defined identifier for the execution that produced the submission.
+     */
+    moduleRunId: string;
+    /**
+     * Provider state indicating whether assessment processing is complete.
+     */
+    processingState: string;
+    /**
+     * Provider-defined scalar properties of the assessment, such as a CVSS vector or CIA impact ratings. Not persisted yet; empty until the data layer stores it.
+     */
+    properties: { [key: string] : string; };
+    /**
+     * Provider module and version that produced the assessment.
+     */
+    provider: AssessmentProvider;
+    /**
+     * Provider-specific JSON that is preserved without interpretation.
+     */
+    providerExtensions: any;
+    /**
+     * Alert and Git ref the assessment applies to.
+     */
+    scope: AssessmentScope;
+    /**
+     * Provider severity assessment.
+     */
+    severity: TriageSignalSeverity;
+    /**
+     * Server-generated identifier of the submission that delivered the assessment.
+     */
+    submissionId: number;
+    /**
+     * Provider-assessed urgency of acting on the alert.
+     */
+    urgency: AlertTriageUrgency;
+}
+
+/**
+ * One named dimension of an assessment, such as exploitability or attacker position.
+ */
+export interface AssessmentDimension {
+    /**
+     * Dimension name.
+     */
+    name: string;
+    /**
+     * Metadata entries describing how the value was determined.
+     */
+    properties: AssessmentDimensionProperty[];
+    /**
+     * Provider-assessed value of the dimension.
+     */
+    value: string;
+}
+
+/**
+ * Metadata describing how an assessment dimension value was determined.
+ */
+export interface AssessmentDimensionProperty {
+    /**
+     * Provider confidence in the dimension value, when supplied.
+     */
+    confidence: number;
+    /**
+     * Method used to gather the supporting evidence, when supplied.
+     */
+    evidenceMethod: string;
+    /**
+     * Identifiers of the evidence supporting the dimension value.
+     */
+    evidenceRefs: string[];
+    /**
+     * UTC timestamp at which the provider observed the value, when supplied.
+     */
+    observedUtc: Date;
+    /**
+     * Severity value associated with the dimension, when the provider supplies one.
+     */
+    severityValue: string;
+    /**
+     * State of the dimension value, such as Asserted.
+     */
+    state: string;
+}
+
+/**
+ * Evidence supporting one decision axis of an assessment.
+ */
+export interface AssessmentEvidence {
+    /**
+     * Decision dimension supported by the evidence, such as classification or severity.
+     */
+    axis: string;
+    /**
+     * Provider evidence identifier that supports the decision.
+     */
+    evidenceId: string;
+    /**
+     * Provider reason code explaining how the evidence supports the decision.
+     */
+    reasonCode: string;
+    /**
+     * Human-readable title of the evidence. Not persisted yet.
+     */
+    title: string;
+    /**
+     * Link to the evidence. Not persisted yet.
+     */
+    url: string;
+}
+
+/**
+ * Origin of a triage assessment.
+ */
+export enum AssessmentKind {
+    /**
+     * Assessment produced by an assessment provider.
+     */
+    AssessmentProvider = 0,
+    /**
+     * Assessment produced by the initial scanner run.
+     */
+    InitialScanner = 1
+}
+
+/**
+ * One page of the triage assessments stored for an alert, newest first. The continuation token for the next page is returned in the \<c\>x-ms-continuationtoken\</c\> response header.
+ */
+export interface AssessmentList {
+    /**
+     * Assessments in this page, newest first.
+     */
+    assessments: AssessmentSummary[];
+    /**
+     * Alert the list is restricted to.
+     */
+    scope: AssessmentScope;
+}
+
+/**
+ * Provider module and version that produced a triage assessment.
+ */
+export interface AssessmentProvider {
+    /**
+     * Stable provider module name, such as SIFT, Argus, or LLM.
+     */
+    name: string;
+    /**
+     * Provider-defined module version used to produce the assessment.
+     */
+    version: string;
+}
+
+/**
+ * Alert and Git ref that an assessment applies to.
+ */
+export interface AssessmentScope {
+    /**
+     * Alert evaluated by the provider.
+     */
+    alertId: number;
+    /**
+     * Canonical branch ref on which the alert was evaluated.
+     */
+    gitRef: string;
+}
+
+/**
+ * Identifying summary of a stored triage assessment. Use AlertAssessmentId and GitRef to retrieve the full AssessmentDetail.
+ */
+export interface AssessmentSummary {
+    /**
+     * Service-generated identifier for this assessment. It is unique within the alert and Git ref.
+     */
+    alertAssessmentId: number;
+    /**
+     * UTC timestamp at which the provider evaluated the alert.
+     */
+    evaluatedAt: Date;
+    /**
+     * Canonical branch ref on which the alert was evaluated.
+     */
+    gitRef: string;
+    /**
+     * Origin of the assessment.
+     */
+    kind: AssessmentKind;
+    /**
+     * Provider module and version that produced the assessment.
+     */
+    provider: AssessmentProvider;
 }
 
 /**
@@ -1083,9 +1354,13 @@ export enum DismissalType {
      */
     ToolUpgrade = 5,
     /**
-     * Dismissal indicating the affected dependencency is not distributed to end users.
+     * Dismissal indicating the affected dependency is not distributed to end users.
      */
-    NotDistributed = 6
+    NotDistributed = 6,
+    /**
+     * Dismissal indicating another security alert tracks the same finding.
+     */
+    Duplicate = 7
 }
 
 /**
@@ -1096,10 +1371,17 @@ export interface DraftAlert extends Alert {
      * Highest mapped SARIF submission ID for this alert and branch, when available.
      */
     sarifSubmissionId: number;
+}
+
+/**
+ * Metadata returned after a repository-scoped evidence upload request. Storage-specific identifiers are deliberately not exposed to callers.
+ */
+export interface Evidence {
+    evidenceId: string;
     /**
-     * Triage state and committed GHAzDO decision for this alert and branch.
+     * Stable AdvancedSecurity URL to download the file. It may redirect to a short-lived storage URL.
      */
-    triage: AlertTriageDetails;
+    url: string;
 }
 
 export enum ExpandOption {
@@ -1528,10 +1810,6 @@ export interface SearchCriteria {
      */
     hasLinkedWorkItems: boolean;
     /**
-     * If provided with isTriaged, only return alerts that have been triaged. \<br /\>Otherwise, return alerts regardless of triage status.
-     */
-    isTriaged: boolean;
-    /**
      * If provided, only return alerts whose titles match this pattern.
      */
     keywords: string;
@@ -1670,7 +1948,7 @@ export interface TriageSignalAssessment {
      */
     alertId: number;
     /**
-     * Provider-defined identifier for this assessment.
+     * Optional provider-defined identifier of the assessment, at most 128 characters. It is only carried in the serialized request; it is not persisted and the service generates the stored alert assessment ID.
      */
     assessmentId: string;
     /**
@@ -1682,21 +1960,33 @@ export interface TriageSignalAssessment {
      */
     classification: string;
     /**
+     * Optional commit the assessment was evaluated against, at most 512 characters.
+     */
+    commitId: string;
+    /**
      * Evidence references and reason codes supporting the provider's decisions.
      */
     decisionEvidence: TriageSignalDecisionEvidence[];
     /**
-     * Provider-recommended disposition for the alert.
+     * Required provider-recommended disposition for the alert. Persisted as the normalized enum name: \<c\>Fix\</c\>, \<c\>NoFix\</c\>, or \<c\>Inconclusive\</c\>.
      */
-    disposition: string;
+    disposition: AlertTriageDisposition;
     /**
      * UTC timestamp at which the provider evaluated the alert.
      */
     evaluatedAt: Date;
     /**
+     * Optional provider-defined reference to the assessment in an external system, at most 128 characters.
+     */
+    externalReferenceId: string;
+    /**
      * Canonical branch ref on which the alert was evaluated.
      */
     gitRef: string;
+    /**
+     * Optional origin of the assessment. Defaults to AssessmentProvider.
+     */
+    kind: AssessmentKind;
     /**
      * Provider-defined JSON descriptions of evidence that was unavailable and may limit assessment confidence.
      */
@@ -1714,9 +2004,9 @@ export interface TriageSignalAssessment {
      */
     severity: TriageSignalSeverity;
     /**
-     * Provider-assessed urgency of acting on the alert.
+     * Required provider-assessed urgency of acting on the alert. Persisted using the validated enum name.
      */
-    urgency: string;
+    urgency: AlertTriageUrgency;
 }
 
 /**
@@ -1803,36 +2093,6 @@ export interface TriageSignalSubmissionResponse {
      * Durable server-generated identifier for the accepted submission.
      */
     submissionId: number;
-}
-
-/**
- * Indicates the triage workflow state for an alert on a branch. Maps to TINYINT in the database.
- */
-export enum TriageState {
-    /**
-     * The alert does not require triage.
-     */
-    NoTriageNeeded = 0,
-    /**
-     * The alert is waiting for a triage signal.
-     */
-    WaitingForTriageSignal = 1,
-    /**
-     * A triage signal was received, but triage processing has not started.
-     */
-    TriageSignalReceived = 2,
-    /**
-     * Triage processing is in progress.
-     */
-    TriageInProgress = 3,
-    /**
-     * Triage processing completed successfully.
-     */
-    TriageSucceeded = 4,
-    /**
-     * Triage failed permanently and should not be retried automatically.
-     */
-    TriageFailed = 5
 }
 
 export interface UxFilters {

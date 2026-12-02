@@ -439,9 +439,13 @@ export enum DismissalType {
      */
     ToolUpgrade = 5,
     /**
-     * Dismissal indicating the affected dependencency is not distributed to end users.
+     * Dismissal indicating the affected dependency is not distributed to end users.
      */
-    NotDistributed = 6
+    NotDistributed = 6,
+    /**
+     * Dismissal indicating another security alert tracks the same finding.
+     */
+    Duplicate = 7
 }
 
 export interface EnablementFilterCriteria {

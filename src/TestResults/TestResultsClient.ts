@@ -2586,6 +2586,21 @@ export class TestResultsRestClient extends RestClientBase {
 
     /**
      * @param request - 
+     */
+    public async recordResourceConsumption(
+        request: Test.AgenticResourceConsumptionRequest
+        ): Promise<void> {
+
+        return this.beginRequest<void>({
+            apiVersion: "7.2-preview.1",
+            method: "POST",
+            routeTemplate: "_apis/testresults/testagent/resourceconsumption",
+            body: request
+        });
+    }
+
+    /**
+     * @param request - 
      * @param project - Project ID or project name
      */
     public async triggerTestAgent(

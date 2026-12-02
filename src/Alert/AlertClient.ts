@@ -59,23 +59,28 @@ export class AlertRestClient extends RestClientBase {
     }
 
     /**
+     * Gets the exploitability assessment history for an alert on a branch.
+     * 
      * @param project - Project ID or project name
-     * @param repository - 
-     * @param alertId - 
-     * @param top - 
-     * @param continuationToken - 
+     * @param repository - The repository name or ID.
+     * @param alertId - The alert ID.
+     * @param top - The maximum number of assessments to return.
+     * @param continuationToken - The continuation token from the preceding page.
+     * @param ref - The canonical Git ref for the branch. If omitted, the default branch is used when the alert exists there; otherwise, the latest affected branch is used.
      */
     public async getAlertExploitabilityList(
         project: string,
         repository: string,
         alertId: number,
         top?: number,
-        continuationToken?: string
+        continuationToken?: string,
+        ref?: string
         ): Promise<WebApi.PagedList<Alert.AlertExploitability>> {
 
         const queryValues: any = {
             top: top,
-            continuationToken: continuationToken
+            continuationToken: continuationToken,
+            ref: ref
         };
 
         return this.beginRequest<Response>({
@@ -546,6 +551,8 @@ export class AlertRestClient extends RestClientBase {
      * @param continuationToken - If there are more alerts than can be returned, a continuation token is placed in the "x-ms-continuationtoken" header. Use that token here to get the next page of alerts
      * @param sarifSubmissionId - If provided, only return Draft AI Code alerts represented by this SARIF submission
      * @param triageState - If provided, only return Draft AI Code alert-branch instances in this triage workflow state
+     * @param ref - If provided, only return Draft AI Code alerts found on this branch (for example "refs/heads/feature" or "feature"). When omitted, only default-branch alerts are returned unless sarifSubmissionId or triageState is provided. Returns 404 if the branch does not exist.
+     * @param alertIds - If provided, only return Draft AI Code alerts with these IDs. Requires ref. A maximum of 100 positive IDs can be provided.
      */
     public async getDraftAlerts(
         project: string,
@@ -554,7 +561,9 @@ export class AlertRestClient extends RestClientBase {
         orderBy?: string,
         continuationToken?: string,
         sarifSubmissionId?: number,
-        triageState?: string
+        triageState?: string,
+        ref?: string,
+        alertIds?: number[]
         ): Promise<WebApi.PagedList<Alert.DraftAlert>> {
 
         const queryValues: any = {
@@ -562,7 +571,9 @@ export class AlertRestClient extends RestClientBase {
             orderBy: orderBy,
             continuationToken: continuationToken,
             sarifSubmissionId: sarifSubmissionId,
-            triageState: triageState
+            triageState: triageState,
+            ref: ref,
+            alertIds: alertIds && alertIds.join(",")
         };
 
         return this.beginRequest<Response>({
@@ -578,6 +589,67 @@ export class AlertRestClient extends RestClientBase {
             const body = <WebApi.PagedList<Alert.DraftAlert>>await response.text().then(deserializeVssJsonObject);
             body.continuationToken = response.headers.get("x-ms-continuationtoken");
             return body;
+        });
+    }
+
+    /**
+     * Downloads an evidence file. Either redirects (302) to a short-lived storage URL, or streams the file without file-sized buffers. Streamed responses are always application/octet-stream with attachment disposition so browsers never render them.
+     * 
+     * @param project - Project ID or project name
+     * @param repository - 
+     * @param evidenceId - 
+     */
+    public async downloadEvidence(
+        project: string,
+        repository: string,
+        evidenceId: string
+        ): Promise<ArrayBuffer> {
+
+        return this.beginRequest<ArrayBuffer>({
+            apiVersion: "7.2-preview.1",
+            httpResponseType: "application/octet-stream",
+            routeTemplate: "{project}/_apis/Alert/repositories/{repository}/evidence/{evidenceId}",
+            routeValues: {
+                project: project,
+                repository: repository,
+                evidenceId: evidenceId
+            }
+        });
+    }
+
+    /**
+     * Uploads raw application/octet-stream evidence with a required Content-Length of at most 100 MiB and a file name of at most 255 characters. Returns the evidence ID and its download URL.
+     * 
+     * @param content - Content to upload
+     * @param project - Project ID or project name
+     * @param repository - 
+     * @param fileName - 
+     */
+    public async uploadEvidence(
+        content: any,
+        project: string,
+        repository: string,
+        fileName: string
+        ): Promise<Alert.Evidence> {
+
+        const queryValues: any = {
+            fileName: fileName
+        };
+
+        return this.beginRequest<Alert.Evidence>({
+            apiVersion: "7.2-preview.1",
+            method: "POST",
+            routeTemplate: "{project}/_apis/Alert/repositories/{repository}/evidence/{evidenceId}",
+            routeValues: {
+                project: project,
+                repository: repository
+            },
+            customHeaders: {
+                "Content-Type": "application/octet-stream",
+            },
+            queryParams: queryValues,
+            body: content,
+            isRawData: true
         });
     }
 
@@ -993,6 +1065,74 @@ export class AlertRestClient extends RestClientBase {
                 "Content-Type": "application/octet-stream",
             },
             body: content
+        });
+    }
+
+    /**
+     * Gets the full triage assessment from one provider (for example SIFT, Argus or LLM) for an alert.
+     * 
+     * @param project - Project ID or project name
+     * @param repository - The repository name or ID.
+     * @param alertId - The alert ID.
+     * @param alertAssessmentId - The service-generated assessment ID returned by the list operation.
+     * @param ref - The canonical Git ref for the branch that holds the assessment.
+     */
+    public async getAlertAssessment(
+        project: string,
+        repository: string,
+        alertId: number,
+        alertAssessmentId: number,
+        ref: string
+        ): Promise<Alert.AssessmentDetail> {
+
+        const queryValues: any = {
+            ref: ref
+        };
+
+        return this.beginRequest<Alert.AssessmentDetail>({
+            apiVersion: "7.2-preview.1",
+            routeTemplate: "{project}/_apis/Alert/repositories/{repository}/alerts/{alertId}/assessments/{alertAssessmentId}",
+            routeValues: {
+                project: project,
+                repository: repository,
+                alertId: alertId,
+                alertAssessmentId: alertAssessmentId
+            },
+            queryParams: queryValues
+        });
+    }
+
+    /**
+     * Lists the triage assessments stored for an alert, newest first. Use a returned alert assessment ID and Git ref to get the full assessment.
+     * 
+     * @param project - Project ID or project name
+     * @param repository - The repository name or ID.
+     * @param alertId - The alert ID.
+     * @param top - The maximum number of assessments to return. Defaults to 50; the maximum is 200.
+     * @param continuationToken - The token from the "x-ms-continuationtoken" header of the preceding page.
+     */
+    public async getAlertAssessments(
+        project: string,
+        repository: string,
+        alertId: number,
+        top?: number,
+        continuationToken?: string
+        ): Promise<Alert.AssessmentList> {
+
+        const queryValues: any = {
+            top: top,
+            continuationToken: continuationToken
+        };
+
+        return this.beginRequest<Alert.AssessmentList>({
+            apiVersion: "7.2-preview.1",
+            routeTemplate: "{project}/_apis/Alert/repositories/{repository}/alerts/{alertId}/assessments/{alertAssessmentId}",
+            routeValues: {
+                project: project,
+                repository: repository,
+                alertId: alertId
+            },
+            queryParams: queryValues
         });
     }
 

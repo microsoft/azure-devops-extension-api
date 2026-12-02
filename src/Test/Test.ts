@@ -3041,10 +3041,22 @@ export interface TestActionResultModel extends TestResultModelBase {
 }
 
 export interface TestAgentCallbackRequest {
+    /**
+     * Identifies an activity. Usage contributions for the same activity reuse this identifier.
+     */
+    activityId: string;
     buildId: number;
     resultPayload: string;
     success: boolean;
     task: string;
+    /**
+     * Total nanoAIU consumed across all CAPI calls for this execution.
+     */
+    totalNanoAiu: number;
+    /**
+     * Identifies the user whose activity consumed the reported usage.
+     */
+    vsid: string;
     workItemId: number;
 }
 

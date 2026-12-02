@@ -736,6 +736,9 @@ export interface ElmSkipValidationOptions {
     maxPushPackSize: boolean;
     maxReferenceNameLength: boolean;
     pullRequestDeltaSize: boolean;
+    /**
+     * Deprecated. Git LFS migration is supported, so this option has no effect. Retained for compatibility with existing requests and persisted migrations.
+     */
     sourceRepositoryContainsLfsObjects: boolean;
     targetRepositoryDoesNotExist: boolean;
 }
@@ -3971,7 +3974,7 @@ export enum SkipValidationPolicy {
      */
     TargetRepositoryDoesNotExist = 256,
     /**
-     * Skip the source repository contains LFS objects policy.
+     * Deprecated. Git LFS migration is supported, so this flag has no effect. Retained for compatibility with existing requests and persisted migrations.
      */
     SourceRepositoryContainsLfsObjects = 512,
     /**
