@@ -2144,9 +2144,23 @@ export interface PhaseTarget {
 }
 
 /**
+ * Specifies an organization-wide Pipeline Failure Analysis update.
+ */
+export interface PipelineFailureAnalysisBulkUpdateRequest {
+    /**
+     * Gets or sets whether Pipeline Failure Analysis should be enabled for all projects.
+     */
+    enabled: boolean;
+}
+
+/**
  * Contains pipeline general settings.
  */
 export interface PipelineGeneralSettings {
+    /**
+     * Indicates whether the organization allows projects to enable Pipeline Failure Analysis.
+     */
+    allowProjectsToEnablePipelineFailureAnalysis: boolean;
     /**
      * If enabled, audit logs will be generated whenever someone queues a pipeline run and defines variables that are not marked as "Settable at queue time".
      */
@@ -2220,6 +2234,10 @@ export interface PipelineGeneralSettings {
      */
     isCommentRequiredForPullRequest: boolean;
     /**
+     * Indicates whether Pipeline Failure Analysis is enabled in the project settings.
+     */
+    projectPipelineFailureAnalysisEnabled: boolean;
+    /**
      * Allows pipelines to record metadata.
      */
     publishPipelineMetadata: boolean;
@@ -2231,6 +2249,10 @@ export interface PipelineGeneralSettings {
      * Make comments required to have builds in pull requests from non-team members.
      */
     requireCommentsForNonTeamMembersOnly: boolean;
+    /**
+     * Restrict out of support (end of life) Node.js versions in pipeline tasks.
+     */
+    restrictEolNodeVersions: boolean;
     /**
      * Anonymous users can access the status badge API for all pipelines unless this option is enabled.
      */
